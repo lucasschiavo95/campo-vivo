@@ -1,9 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { buildBaseUrl, cookieAttributes, emailPasswordOptions, parseAllowedHosts } from "./_core/authConfig";
+import { buildBaseUrl, buildEmailPasswordOptions, cookieAttributes, isSignUpEnabled, parseAllowedHosts } from "./_core/authConfig";
+
+const configuredEmailEnv = {
+  ENABLE_SIGN_UP: "true",
+  RESEND_API_KEY: "resend-test-key",
+  EMAIL_FROM: "Campo Vivo <teste@notifications.example.test>",
+};
 
 describe("configuração de autenticação", () => {
-  it("mantém email/senha ativo para login, mas bloqueia cadastro até a integração de email", () => {
-    expect(emailPasswordOptions).toMatchObject({ enabled: true, disableSignUp: true });
+  it("mantém cadastro bloqueado por padrão e exige verificação de email", () => {
+    const options = buildEmailPasswordOptions({});
+    expect(options).toMatchObject({
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 1800,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+    });
+    expect(isSignUpEnabled({})).toBe(false);
+  });
+
+  it("só permite cadastro quando há opt-in e credenciais/remetente Resend", () => {
+    expect(isSignUpEnabled(configuredEmailEnv)).toBe(true);
+    expect(buildEmailPasswordOptions(configuredEmailEnv).disableSignUp).toBe(false);
+    expect(isSignUpEnabled({ ...configuredEmailEnv, ENABLE_SIGN_UP: "false" })).toBe(false);
+    expect(isSignUpEnabled({ ...configuredEmailEnv, RESEND_API_KEY: " " })).toBe(false);
+    expect(isSignUpEnabled({ ...configuredEmailEnv, EMAIL_FROM: "" })).toBe(false);
   });
 
   it("limpa e deduplica a lista de hosts permitidos", () => {

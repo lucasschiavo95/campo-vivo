@@ -1,6 +1,8 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import ForgotPasswordPage from "@/pages/ForgotPassword";
 import NotFound from "@/pages/NotFound";
+import ResetPasswordPage from "@/pages/ResetPassword";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -14,6 +16,8 @@ function App() {
           <Toaster />
           <Switch>
             <Route path="/" component={Home} />
+            <Route path="/forgot-password" component={ForgotPasswordPage} />
+            <Route path="/reset-password" component={ResetPasswordPage} />
             <Route path="/404" component={NotFound} />
             <Route component={NotFound} />
           </Switch>

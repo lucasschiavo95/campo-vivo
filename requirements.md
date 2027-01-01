@@ -6,7 +6,7 @@ Dashboard web em português para gestão de fazenda. Registros operacionais pers
 ## Capacidades
 - Visão geral calculada dos registros salvos de safra, talhões, operações, estoque, máquinas, equipe e finanças.
 - Criar, listar, corrigir e remover registros dessas categorias; pesquisas e alertas de estoque usam os dados guardados.
-- Contas próprias da aplicação com Better Auth e email/senha. Cadastro, verificação de email e recuperação de senha permanecem bloqueados até o usuário escolher e configurar um provedor de envio de email; não criar fluxos de email simulados.
+- Contas próprias da aplicação com Better Auth e email/senha. Resend envia email transacional pelo servidor para verificação e recuperação; se as credenciais não estiverem configuradas, não há entrega fictícia. O cadastro fica desativado por padrão e só deve ser habilitado após configurar/testar o remetente e optar explicitamente por liberá-lo; testes usam apenas um mailer falso.
 - APIs validam sessão Better Auth no servidor e aplicam o escopo por `user.id` obtido da sessão, nunca por um identificador enviado pelo navegador.
 - Clima informa indisponibilidade até que uma fonte meteorológica real seja conectada. Não exibir previsão inventada.
 - Dashboard responsivo, com feedback de falha e recarga de dados após salvar/remover.

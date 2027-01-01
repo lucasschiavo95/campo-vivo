@@ -281,3 +281,13 @@ td strong { color: #405044; font-weight: 640; }
 .auth-form .auth-login { width: 100%; margin-top: 6px; }
 .auth-error { color: #a63d32 !important; background: #fbefed; border-radius: 6px; padding: 8px 10px; text-align: left; }
 .auth-card .auth-signup-note { margin-top: 16px; padding: 9px 11px; color: #806b43; background: #faf7ef; border-radius: 7px; font-size: 9px; }
+
+.auth-links { width: 100%; display: flex; justify-content: flex-end; margin-top: 10px; }
+.auth-link, .auth-back-link { display: inline-flex; align-items: center; gap: 6px; color: #3e7751; text-decoration: none; font-size: 10px; font-weight: 650; }
+.auth-link:hover, .auth-back-link:hover { color: #174c38; text-decoration: underline; }
+.auth-card .auth-flow-submit { width: 100%; margin-top: 8px; padding: 11px 14px; }
+.auth-card .auth-back-link { margin-top: 20px; }
+.auth-card .auth-footnote { display: inline-flex; align-items: center; gap: 5px; }
+.auth-flow-message { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #e4ece2; border-radius: 8px; background: #f7faf6; text-align: left; }
+.auth-flow-message p + p { margin-top: 8px; }
+.auth-card .auth-error { margin-top: 10px; }

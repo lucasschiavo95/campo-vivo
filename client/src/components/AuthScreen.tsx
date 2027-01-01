@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Leaf, Sprout } from "lucide-react";
+import { Link } from "wouter";
 
 export type AuthScreenState = {
   loading: boolean;
@@ -37,7 +38,8 @@ export default function AuthScreen({ auth }: { auth: AuthScreenState }) {
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="button button-primary auth-login" type="submit" disabled={pending || !email.trim() || !password}>{pending ? "Entrando…" : "Entrar"}</button>
       </form>
-      <p className="auth-signup-note">O cadastro está temporariamente desativado. Será habilitado depois da configuração do provedor de email.</p>
+      <div className="auth-links"><Link className="auth-link" to="/forgot-password">Esqueceu sua senha?</Link></div>
+      <p className="auth-signup-note">O cadastro está desativado até a configuração do Resend e a liberação explícita no servidor.</p>
     </>}
     <span className="auth-footnote">Acesso restrito à conta autenticada · dados salvos no MySQL</span>
   </div></div>;

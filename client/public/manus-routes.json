@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"Visão geral"}]}
+{"routes":[{"path":"/","title":"Visão geral"},{"path":"/forgot-password","title":"Recuperar acesso","noindex":true},{"path":"/reset-password","title":"Criar nova senha","noindex":true}]}

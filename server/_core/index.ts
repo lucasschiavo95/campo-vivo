@@ -6,6 +6,7 @@ import { toNodeHandler } from "better-auth/node";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { getAuth } from "./auth";
+import { isEmailDeliveryEndpoint, isResendConfigured } from "./email";
 import { publicAppScript } from "./publicConfig";
 import { serveStatic, setupVite } from "./vite";
 
@@ -16,6 +17,14 @@ async function startServer() {
   // Better Auth consumes the raw request stream; mount it before body parsers.
   app.all("/api/auth/*", async (req, res, next) => {
     try {
+      if (isEmailDeliveryEndpoint(req.method, req.path) && !isResendConfigured()) {
+        res.status(503).json({
+          code: "EMAIL_PROVIDER_NOT_CONFIGURED",
+          message: "O envio de email não está configurado neste ambiente.",
+        });
+        return;
+      }
+
       const auth = await getAuth();
       if (!auth) {
         res.status(503).json({ error: "Autenticação indisponível: configure banco, segredo e URL pública." });
