@@ -5,7 +5,7 @@ Dashboard web em português para gestão de fazenda. Registros operacionais deve
 
 ## Capacidades
 - Visão geral calculada dos registros salvos de safra, talhões, operações, estoque, máquinas, equipe e finanças.
-- Criar, listar e remover registros dessas categorias; pesquisas e alertas de estoque usam os dados guardados.
+- Criar, listar, corrigir e remover registros dessas categorias; pesquisas e alertas de estoque usam os dados guardados.
 - Login Manus obrigatório antes de consultar ou modificar registros. APIs validam a sessão no servidor e aplicam escopo por `openId` do usuário.
 - Clima informa indisponibilidade até que uma fonte meteorológica real seja conectada. Não exibir previsão inventada.
 - Dashboard responsivo, com feedback de falha e recarga de dados após salvar/remover.

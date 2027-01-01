@@ -3,7 +3,7 @@
 ## Arquitetura do produto
 Frontend React 19 + TypeScript + Vite e Tailwind CSS no starter Web React/Express/tRPC/Drizzle. Backend Express/tRPC usa autenticação Manus fornecida pelo starter e acesso a MySQL gerenciado por Drizzle. A declaração do projeto habilita `server:true` e `database:true`; o runtime usa `pnpm dev`. Migrações Drizzle são versionadas em `drizzle/` e aplicadas antes da inicialização com dados.
 
-A tabela `farm_records` guarda `recordType`, `title`, `details` JSON e datas de controle. Cada consulta, inserção e remoção deriva o `ownerOpenId` exclusivamente da sessão validada pelo middleware `protectedProcedure`; não aceita propriedade enviada pelo navegador. O cliente só recebe campos não sensíveis. A tabela é compartilhada pelo aplicativo, mas cada usuário vê e altera somente seus próprios registros. Não há seed: o banco começa vazio. Equipes e compartilhamento entre usuários ficam fora deste primeiro escopo.
+A tabela `farm_records` guarda `recordType`, `title`, `details` JSON e datas de controle. Cada consulta, inserção, atualização e remoção deriva o `ownerOpenId` exclusivamente da sessão validada pelo middleware `protectedProcedure`; não aceita propriedade enviada pelo navegador. O cliente só recebe campos não sensíveis. A tabela é compartilhada pelo aplicativo, mas cada usuário vê e altera somente seus próprios registros. Não há seed: o banco começa vazio. Equipes e compartilhamento entre usuários ficam fora deste primeiro escopo.
 
 ## Design
 - **Movimento:** console de gestão rural contemporâneo, voltado a trabalho operacional, sem estética de landing page.
