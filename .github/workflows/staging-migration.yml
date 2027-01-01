@@ -1,11 +1,16 @@
 name: Campo Vivo - staging migration validation
-run-name: Validar migração Drizzle em staging (${{ github.ref_name }})
+run-name: Validar banco de staging (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
     inputs:
+      test_staging_connection:
+        description: Testar conexão com staging usando SELECT 1, sem aplicar migrações
+        required: true
+        default: false
+        type: boolean
       apply_staging_migration:
-        description: Aplicar migrações no banco de staging após os testes
+        description: Aplicar migrações pendentes no banco de staging após as validações
         required: true
         default: false
         type: boolean
@@ -42,9 +47,9 @@ jobs:
       - name: Build de produção
         run: pnpm build
 
-  migrate-staging:
-    name: Validar alvo e migrar staging
-    if: ${{ inputs.apply_staging_migration }}
+  staging-database:
+    name: Validar alvo e conexão (migração opcional)
+    if: ${{ inputs.test_staging_connection || inputs.apply_staging_migration }}
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -124,15 +129,68 @@ jobs:
             fail("A allowlist de staging coincide com produção; corrija as variáveis antes de continuar.");
           }
           if (targetHost === productionHost && databaseName === productionName) {
-            fail("Migração recusada: DATABASE_URL aponta para o host e banco de produção.");
+            fail("Operação recusada: DATABASE_URL aponta para o host e banco de produção.");
           }
           if (targetHost !== stagingHost || databaseName !== stagingName) {
-            fail("Migração recusada: DATABASE_URL não corresponde ao host e banco allowlisted para staging.");
+            fail("Operação recusada: DATABASE_URL não corresponde ao host e banco allowlisted para staging.");
           }
 
           console.log("Destino validado: URL corresponde à allowlist de staging e difere da allowlist de produção.");
           NODE
+      - name: Testar conexão com staging somente com SELECT 1
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          DB_SSL_CA: ${{ secrets.STAGING_DB_SSL_CA }}
+        run: |
+          node --input-type=module <<'NODE'
+          import mysql from "mysql2/promise";
+
+          const rawUrl = process.env.DATABASE_URL;
+          if (!rawUrl) {
+            console.error("::error::STAGING_MIGRATION_DATABASE_URL não está configurada no environment staging.");
+            process.exit(1);
+          }
+
+          const url = new URL(rawUrl);
+          const database = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+          const sslCa = (process.env.DB_SSL_CA ?? "").replace(/\\n/g, "\n");
+          const ssl = process.env.NODE_ENV === "production" || sslCa
+            ? {
+                ...(sslCa ? { ca: sslCa } : {}),
+                rejectUnauthorized: true,
+                verifyIdentity: true,
+              }
+            : undefined;
+
+          let connection;
+          try {
+            connection = await mysql.createConnection({
+              host: url.hostname,
+              port: url.port ? Number(url.port) : 3306,
+              user: decodeURIComponent(url.username),
+              password: decodeURIComponent(url.password),
+              database,
+              ...(ssl ? { ssl } : {}),
+              connectTimeout: 15000,
+            });
+            const [rows] = await connection.query("SELECT 1 AS ok");
+            if (!Array.isArray(rows) || Number(rows[0]?.ok) !== 1) {
+              console.error("::error::A consulta read-only SELECT 1 não retornou o resultado esperado.");
+              process.exitCode = 1;
+            } else {
+              console.log("Conexão TLS com staging validada; SELECT 1 retornou 1. Nenhuma migração foi executada por este passo.");
+            }
+          } catch (error) {
+            const code = error && typeof error === "object" && "code" in error ? error.code : "unknown";
+            console.error(`::error::Falha no teste de conexão read-only com staging (código: ${code}). Confira rede, credenciais e TLS/CA.`);
+            process.exitCode = 1;
+          } finally {
+            if (connection) await connection.end();
+          }
+          NODE
       - name: Aplicar migrações somente em staging
+        if: ${{ inputs.apply_staging_migration }}
         env:
           NODE_ENV: production
           DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
