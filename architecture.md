@@ -1,30 +1,24 @@
 # Arquitetura e design — Campo Vivo
 
-## Produto e arquitetura
-Aplicação de dashboard de frontend em React 19 + TypeScript, Vite e Tailwind CSS, dentro do starter Web gerenciado React/Express/tRPC/Drizzle. Esta primeira versão é de demonstração: domínio e dados de exemplo vivem no cliente, com interações em estado React e sem integração com serviços ou banco. Não habilitar backend/database até que haja requisito de persistência definido. Manter componentes de dashboard e dados agrupados em módulos pequenos sob `client/src`.
+## Arquitetura do produto
+Frontend React 19 + TypeScript + Vite e Tailwind CSS no starter Web React/Express/tRPC/Drizzle. Backend Express/tRPC usa autenticação Manus fornecida pelo starter e acesso a MySQL gerenciado por Drizzle. A declaração do projeto habilita `server:true` e `database:true`; o runtime usa `pnpm dev`. Migrações Drizzle são versionadas em `drizzle/` e aplicadas antes da inicialização com dados.
 
-### Direções visuais consideradas
-- Console de gestão rural contemporâneo com tipografia forte e verde de campo — 0,08.
-- Atlas topográfico editorial com azul cartográfico e contornos — 0,06.
-- Caderno de campo industrial, monocromático e utilitário — 0,04.
+A tabela `farm_records` guarda `recordType`, `title`, `details` JSON e datas de controle. Cada consulta, inserção, atualização e remoção deriva o `ownerOpenId` exclusivamente da sessão validada pelo middleware `protectedProcedure`; não aceita propriedade enviada pelo navegador. O cliente só recebe campos não sensíveis. A tabela é compartilhada pelo aplicativo, mas cada usuário vê e altera somente seus próprios registros. Não há seed: o banco começa vazio. Equipes e compartilhamento entre usuários ficam fora deste primeiro escopo.
 
-### Direção escolhida: console de gestão rural contemporâneo
+## Design
+- **Movimento:** console de gestão rural contemporâneo, voltado a trabalho operacional, sem estética de landing page.
+- **Princípios:** informação acionável, números legíveis, status com texto, densidade equilibrada e adaptação para telas pequenas.
+- **Cor:** verde-pinho próprio `#174C38` para confiança e ações; fundo palha-claro para conforto; âmbar/vermelho reservados a atenção.
+- **Layout:** navegação lateral escura, cabeçalho contextual, painéis práticos e tabelas responsivas; menu se recolhe em telas pequenas.
+- **Elementos assinatura:** marca CV/sulco e folha, selos de estado, barras finas de progresso e cartões limpos.
+- **Interação:** feedback breve, salvar com atualização do cache, confirmação para exclusão e ausência de qualquer número não derivado de registros salvos.
+- **Animação:** transições curtas e respeito a `prefers-reduced-motion`.
+- **Tipografia:** sans-serif de sistema, títulos compactos e KPIs destacados.
+- **Essência:** gestão clara e prática para acompanhar o que foi registrado no campo e na fazenda. Personalidade confiável, prática e direta.
 
-- **Movimento:** software de gestão operacional contemporâneo com referências discretas a sinalização agrícola e instrumentos de campo; sem estética de landing page.
-- **Princípios:** informação acionável primeiro; números legíveis; status sempre acompanhado por texto; densidade equilibrada; adaptação real para telas pequenas.
-- **Filosofia de cor:** verdes profundos remetem ao campo e identificam a ação primária; creme/palha mantém a tela acolhedora e reduz o brilho; âmbar e vermelho são reservados a atenção e risco. Fundo claro com contraste forte.
-- **Layout:** navegação lateral fixa e escura, cabeçalho contextual e área de trabalho alinhada à esquerda; painel superior de safra/propriedade, faixas assimétricas para indicadores, clima, atividades e registros. Em telas menores, a navegação recolhe para barra superior/rolável.
-- **Elementos assinatura:** marcador de talhão/cultivo em forma de selo arredondado; barras de progresso finas cor verde; painéis de status com pequeno ponto e legenda explícita.
-- **Interação:** feedback curto e claro, filtros visíveis, seleção da safra persistente durante a sessão; ações locais de demonstração sem sugerir gravação no servidor.
-- **Animação:** transições breves de cor e entrada suave de cartões; respeitar `prefers-reduced-motion`; sem movimento decorativo contínuo.
-- **Tipografia:** sans-serif de sistema para compatibilidade; títulos compactos de peso forte, KPIs grandes, rótulos menores e nítidos.
-- **Essência da marca:** um centro de comando simples para quem precisa transformar o ritmo da lavoura em decisões diárias. Personalidade: confiável, prática e conectada ao campo.
-- **Voz:** direta, útil e sem jargão desnecessário. Exemplos: “A safra está no ritmo esperado.” e “Do campo ao caixa, tudo no mesmo lugar.”
-- **Marca/logotipo:** monograma próprio “CV” construído com traço de sulco curvo e folha, acompanhado do wordmark Campo Vivo; não usar ícone genérico como logotipo.
-- **Cor proprietária:** verde pinho `#174C38`.
-
-## Organização prevista
-- `client/src/pages/Home.tsx`: composição principal e navegação de views.
-- `client/src/index.css`: tokens de cor, tipografia, layout e responsividade.
-- Dados demonstrativos tipados e compartilháveis na pasta da página/componentes.
-- `public/manus-routes.json`: rota raiz do dashboard.
+## Organização
+- `client/src/pages/Home.tsx`: shell do dashboard, login, telas de categoria e formulários.
+- `client/src/data/farm.ts` e `shared/farm.ts`: tipos e estrutura de campos.
+- `server/farmRecords.ts`: rotas tRPC protegidas de CRUD.
+- `drizzle/schema.ts` e `drizzle/`: esquema e migrações persistentes.
+- `client/public/manus-routes.json`: manifesto da rota inicial.
