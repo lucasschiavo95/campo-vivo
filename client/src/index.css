@@ -275,3 +275,9 @@ td strong { color: #405044; font-weight: 640; }
 .report-cards { grid-template-columns: repeat(3,minmax(0,1fr)); }.table-foot { line-height: 1.5; }
 @media (max-width: 680px) { .auth-card { padding: 23px 18px; }.auth-card .brand { margin-bottom: 27px; }.record-field-grid { grid-template-columns: 1fr; max-height: 42vh; }.low-stock-banner { align-items: flex-start; }.report-cards { grid-template-columns: 1fr; } }
 @media print { .sidebar, .topbar, .heading-actions, .page-footer, .edit-record, .delete-record { display: none !important; }.main-area { margin-left: 0; }.content-area { padding: 0; }.panel, .metric-card { box-shadow: none; break-inside: avoid; } }
+
+.auth-form { width: 100%; margin-top: 8px; text-align: left; }
+.auth-form .form-label { margin: 13px 0; }
+.auth-form .auth-login { width: 100%; margin-top: 6px; }
+.auth-error { color: #a63d32 !important; background: #fbefed; border-radius: 6px; padding: 8px 10px; text-align: left; }
+.auth-card .auth-signup-note { margin-top: 16px; padding: 9px 11px; color: #806b43; background: #faf7ef; border-radius: 7px; font-size: 9px; }

@@ -1,5 +1,6 @@
+import { fromNodeHeaders } from "better-auth/node";
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import { sdk, type AuthenticatedUser } from "./sdk";
+import { getAuth, type AuthenticatedUser } from "./auth";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -7,21 +8,18 @@ export type TrpcContext = {
   user: AuthenticatedUser | null;
 };
 
-export async function createContext(
-  opts: CreateExpressContextOptions
-): Promise<TrpcContext> {
+export async function createContext(opts: CreateExpressContextOptions): Promise<TrpcContext> {
   let user: AuthenticatedUser | null = null;
-
   try {
-    user = await sdk.authenticateRequest(opts.req);
-  } catch (error) {
-    // Authentication is optional for public procedures.
+    const auth = await getAuth();
+    if (auth) {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(opts.req.headers) });
+      if (session?.user) user = session.user as AuthenticatedUser;
+    }
+  } catch {
+    // Public procedures remain available when auth or its tables are not configured.
     user = null;
   }
 
-  return {
-    req: opts.req,
-    res: opts.res,
-    user,
-  };
+  return { req: opts.req, res: opts.res, user };
 }

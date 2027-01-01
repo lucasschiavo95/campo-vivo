@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
+import { z } from "zod";
 import { farmRecordTypes } from "@shared/farm";
 import { farmRecords } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -12,7 +12,7 @@ export const farmRecordsRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new Error("O banco de dados da fazenda não está disponível.");
-    const rows = await db
+    return db
       .select({
         id: farmRecords.id,
         recordType: farmRecords.recordType,
@@ -22,21 +22,16 @@ export const farmRecordsRouter = router({
         updatedAt: farmRecords.updatedAt,
       })
       .from(farmRecords)
-      .where(eq(farmRecords.ownerOpenId, ctx.user.openId))
+      .where(eq(farmRecords.ownerUserId, ctx.user.id))
       .orderBy(desc(farmRecords.createdAt), desc(farmRecords.id));
-    return rows;
   }),
   create: protectedProcedure
-    .input(z.object({
-      recordType,
-      title: z.string().trim().min(1).max(200),
-      details: detailsSchema,
-    }).strict())
+    .input(z.object({ recordType, title: z.string().trim().min(1).max(200), details: detailsSchema }).strict())
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("O banco de dados da fazenda não está disponível.");
       await db.insert(farmRecords).values({
-        ownerOpenId: ctx.user.openId,
+        ownerUserId: ctx.user.id,
         recordType: input.recordType,
         title: input.title,
         details: input.details,
@@ -44,20 +39,13 @@ export const farmRecordsRouter = router({
       return { success: true } as const;
     }),
   update: protectedProcedure
-    .input(z.object({
-      id: z.number().int().positive(),
-      title: z.string().trim().min(1).max(200),
-      details: detailsSchema,
-    }).strict())
+    .input(z.object({ id: z.number().int().positive(), title: z.string().trim().min(1).max(200), details: detailsSchema }).strict())
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("O banco de dados da fazenda não está disponível.");
       await db.update(farmRecords)
         .set({ title: input.title, details: input.details })
-        .where(and(
-          eq(farmRecords.id, input.id),
-          eq(farmRecords.ownerOpenId, ctx.user.openId),
-        ));
+        .where(and(eq(farmRecords.id, input.id), eq(farmRecords.ownerUserId, ctx.user.id)));
       return { success: true } as const;
     }),
   remove: protectedProcedure
@@ -65,10 +53,8 @@ export const farmRecordsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("O banco de dados da fazenda não está disponível.");
-      await db.delete(farmRecords).where(and(
-        eq(farmRecords.id, input.id),
-        eq(farmRecords.ownerOpenId, ctx.user.openId),
-      ));
+      await db.delete(farmRecords)
+        .where(and(eq(farmRecords.id, input.id), eq(farmRecords.ownerUserId, ctx.user.id)));
       return { success: true } as const;
     }),
 });
