@@ -43,6 +43,23 @@ export const farmRecordsRouter = router({
       });
       return { success: true } as const;
     }),
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      title: z.string().trim().min(1).max(200),
+      details: detailsSchema,
+    }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("O banco de dados da fazenda não está disponível.");
+      await db.update(farmRecords)
+        .set({ title: input.title, details: input.details })
+        .where(and(
+          eq(farmRecords.id, input.id),
+          eq(farmRecords.ownerOpenId, ctx.user.openId),
+        ));
+      return { success: true } as const;
+    }),
   remove: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }).strict())
     .mutation(async ({ ctx, input }) => {
