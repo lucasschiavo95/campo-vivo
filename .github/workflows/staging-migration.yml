@@ -1,0 +1,140 @@
+name: Campo Vivo - staging migration validation
+run-name: Validar migração Drizzle em staging (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_staging_migration:
+        description: Aplicar migrações no banco de staging após os testes
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campo-vivo-staging-migration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Testes e validações
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Ativar pnpm do projeto
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.18.0 --activate
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Testar segurança estática da migração
+        run: pnpm exec vitest run server/migrationSafety.test.ts
+      - name: Verificar TypeScript
+        run: pnpm check
+      - name: Executar suíte de testes
+        run: pnpm test
+      - name: Build de produção
+        run: pnpm build
+
+  migrate-staging:
+    name: Validar alvo e migrar staging
+    if: ${{ inputs.apply_staging_migration }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Ativar pnpm do projeto
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.18.0 --activate
+      - name: Instalar dependências do Drizzle
+        run: pnpm install --frozen-lockfile
+      - name: Validar que a URL corresponde a staging e não a produção
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          STAGING_DB_HOST: ${{ vars.STAGING_DB_HOST }}
+          STAGING_DB_NAME: ${{ vars.STAGING_DB_NAME }}
+          PRODUCTION_DB_HOST: ${{ vars.PRODUCTION_DB_HOST }}
+          PRODUCTION_DB_NAME: ${{ vars.PRODUCTION_DB_NAME }}
+        run: |
+          node <<'NODE'
+          function fail(message) {
+            console.error(`::error::${message}`);
+            process.exit(1);
+          }
+
+          function required(name) {
+            const value = process.env[name]?.trim();
+            if (!value) fail(`Configure a variável/secreto obrigatório ${name} no environment GitHub staging.`);
+            return value;
+          }
+
+          function normalizeHostPort(value, name) {
+            let parsed;
+            try {
+              parsed = new URL(`mysql://${value}`);
+            } catch {
+              fail(`${name} deve ser um hostname opcionalmente seguido de :porta, sem protocolo ou caminho.`);
+            }
+            if ((parsed.pathname !== "" && parsed.pathname !== "/") || parsed.username || parsed.password || parsed.search || parsed.hash) {
+              fail(`${name} deve conter somente hostname e, opcionalmente, porta.`);
+            }
+            return `${parsed.hostname.toLowerCase()}:${parsed.port || "3306"}`;
+          }
+
+          const rawUrl = required("DATABASE_URL");
+          let target;
+          try {
+            target = new URL(rawUrl);
+          } catch {
+            fail("STAGING_MIGRATION_DATABASE_URL não é uma URL MySQL válida.");
+          }
+          if (target.protocol !== "mysql:") {
+            fail("STAGING_MIGRATION_DATABASE_URL deve usar o protocolo mysql://.");
+          }
+
+          let databaseName;
+          try {
+            databaseName = decodeURIComponent(target.pathname.replace(/^\/+/, "")).toLowerCase();
+          } catch {
+            fail("O nome do banco na URL de staging tem codificação inválida.");
+          }
+          if (!databaseName || databaseName.includes("/")) {
+            fail("A URL de staging precisa identificar exatamente um banco no path.");
+          }
+
+          const targetHost = `${target.hostname.toLowerCase()}:${target.port || "3306"}`;
+          const stagingHost = normalizeHostPort(required("STAGING_DB_HOST"), "STAGING_DB_HOST");
+          const productionHost = normalizeHostPort(required("PRODUCTION_DB_HOST"), "PRODUCTION_DB_HOST");
+          const stagingName = required("STAGING_DB_NAME").toLowerCase();
+          const productionName = required("PRODUCTION_DB_NAME").toLowerCase();
+
+          if (stagingHost === productionHost && stagingName === productionName) {
+            fail("A allowlist de staging coincide com produção; corrija as variáveis antes de continuar.");
+          }
+          if (targetHost === productionHost && databaseName === productionName) {
+            fail("Migração recusada: DATABASE_URL aponta para o host e banco de produção.");
+          }
+          if (targetHost !== stagingHost || databaseName !== stagingName) {
+            fail("Migração recusada: DATABASE_URL não corresponde ao host e banco allowlisted para staging.");
+          }
+
+          console.log("Destino validado: URL corresponde à allowlist de staging e difere da allowlist de produção.");
+          NODE
+      - name: Aplicar migrações somente em staging
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          DB_SSL_CA: ${{ secrets.STAGING_DB_SSL_CA }}
+        run: pnpm db:migrate
