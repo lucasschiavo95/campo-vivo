@@ -65,9 +65,12 @@ jobs:
           corepack prepare pnpm@10.18.0 --activate
       - name: Instalar dependências do Drizzle
         run: pnpm install --frozen-lockfile
-      - name: Validar que a URL corresponde a staging e não a produção
+      - name: Validar URL(s) selecionada(s) contra as allowlists de staging e produção
         env:
-          DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          TEST_STAGING_CONNECTION: ${{ inputs.test_staging_connection }}
+          APPLY_STAGING_MIGRATION: ${{ inputs.apply_staging_migration }}
+          STAGING_READONLY_DATABASE_URL: ${{ inputs.test_staging_connection && secrets.STAGING_READONLY_DATABASE_URL || '' }}
+          STAGING_MIGRATION_DATABASE_URL: ${{ inputs.apply_staging_migration && secrets.STAGING_MIGRATION_DATABASE_URL || '' }}
           STAGING_DB_HOST: ${{ vars.STAGING_DB_HOST }}
           STAGING_DB_NAME: ${{ vars.STAGING_DB_NAME }}
           PRODUCTION_DB_HOST: ${{ vars.PRODUCTION_DB_HOST }}
@@ -98,28 +101,19 @@ jobs:
             return `${parsed.hostname.toLowerCase()}:${parsed.port || "3306"}`;
           }
 
-          const rawUrl = required("DATABASE_URL");
-          let target;
-          try {
-            target = new URL(rawUrl);
-          } catch {
-            fail("STAGING_MIGRATION_DATABASE_URL não é uma URL MySQL válida.");
+          const wantsConnectionCheck = process.env.TEST_STAGING_CONNECTION === "true";
+          const wantsMigration = process.env.APPLY_STAGING_MIGRATION === "true";
+          const requestedUrls = [];
+          if (wantsConnectionCheck) {
+            requestedUrls.push(["STAGING_READONLY_DATABASE_URL", required("STAGING_READONLY_DATABASE_URL")]);
           }
-          if (target.protocol !== "mysql:") {
-            fail("STAGING_MIGRATION_DATABASE_URL deve usar o protocolo mysql://.");
+          if (wantsMigration) {
+            requestedUrls.push(["STAGING_MIGRATION_DATABASE_URL", required("STAGING_MIGRATION_DATABASE_URL")]);
           }
-
-          let databaseName;
-          try {
-            databaseName = decodeURIComponent(target.pathname.replace(/^\/+/, "")).toLowerCase();
-          } catch {
-            fail("O nome do banco na URL de staging tem codificação inválida.");
-          }
-          if (!databaseName || databaseName.includes("/")) {
-            fail("A URL de staging precisa identificar exatamente um banco no path.");
+          if (requestedUrls.length === 0) {
+            fail("Selecione o teste de conexão ou a aplicação de migrações para continuar.");
           }
 
-          const targetHost = `${target.hostname.toLowerCase()}:${target.port || "3306"}`;
           const stagingHost = normalizeHostPort(required("STAGING_DB_HOST"), "STAGING_DB_HOST");
           const productionHost = normalizeHostPort(required("PRODUCTION_DB_HOST"), "PRODUCTION_DB_HOST");
           const stagingName = required("STAGING_DB_NAME").toLowerCase();
@@ -128,33 +122,72 @@ jobs:
           if (stagingHost === productionHost && stagingName === productionName) {
             fail("A allowlist de staging coincide com produção; corrija as variáveis antes de continuar.");
           }
-          if (targetHost === productionHost && databaseName === productionName) {
-            fail("Operação recusada: DATABASE_URL aponta para o host e banco de produção.");
-          }
-          if (targetHost !== stagingHost || databaseName !== stagingName) {
-            fail("Operação recusada: DATABASE_URL não corresponde ao host e banco allowlisted para staging.");
+
+          function validateTarget(secretName, rawUrl) {
+            let target;
+            try {
+              target = new URL(rawUrl);
+            } catch {
+              fail(`${secretName} não é uma URL MySQL válida.`);
+            }
+            if (target.protocol !== "mysql:") {
+              fail(`${secretName} deve usar o protocolo mysql://.`);
+            }
+
+            let databaseName;
+            try {
+              databaseName = decodeURIComponent(target.pathname.slice(1)).toLowerCase();
+            } catch {
+              fail(`O nome do banco em ${secretName} tem codificação inválida.`);
+            }
+            if (!databaseName || databaseName.includes("/")) {
+              fail(`${secretName} precisa identificar exatamente um banco no path.`);
+            }
+
+            const targetHost = `${target.hostname.toLowerCase()}:${target.port || "3306"}`;
+            if (targetHost === productionHost && databaseName === productionName) {
+              fail(`Operação recusada: ${secretName} aponta para o host e banco de produção.`);
+            }
+            if (targetHost !== stagingHost || databaseName !== stagingName) {
+              fail(`Operação recusada: ${secretName} não corresponde ao host e banco allowlisted para staging.`);
+            }
+            console.log(`${secretName}: destino corresponde à allowlist de staging e difere da allowlist de produção.`);
+            return target;
           }
 
-          console.log("Destino validado: URL corresponde à allowlist de staging e difere da allowlist de produção.");
+          const validatedUrls = new Map();
+          for (const [secretName, rawUrl] of requestedUrls) {
+            validatedUrls.set(secretName, validateTarget(secretName, rawUrl));
+          }
+
+          if (wantsConnectionCheck && wantsMigration) {
+            const readonlyUser = decodeURIComponent(validatedUrls.get("STAGING_READONLY_DATABASE_URL").username).toLowerCase();
+            const migrationUser = decodeURIComponent(validatedUrls.get("STAGING_MIGRATION_DATABASE_URL").username).toLowerCase();
+            if (!readonlyUser || !migrationUser || readonlyUser === migrationUser) {
+              fail("STAGING_READONLY_DATABASE_URL deve usar uma conta MySQL diferente da conta de migração.");
+            }
+          }
           NODE
       - name: Testar conexão com staging somente com SELECT 1
+        if: ${{ inputs.test_staging_connection }}
         env:
           NODE_ENV: production
-          DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+          STAGING_READONLY_DATABASE_URL: ${{ secrets.STAGING_READONLY_DATABASE_URL }}
           DB_SSL_CA: ${{ secrets.STAGING_DB_SSL_CA }}
         run: |
           node --input-type=module <<'NODE'
           import mysql from "mysql2/promise";
 
-          const rawUrl = process.env.DATABASE_URL;
+          const rawUrl = process.env.STAGING_READONLY_DATABASE_URL;
           if (!rawUrl) {
-            console.error("::error::STAGING_MIGRATION_DATABASE_URL não está configurada no environment staging.");
+            console.error("::error::STAGING_READONLY_DATABASE_URL não está configurada no environment staging.");
             process.exit(1);
           }
 
           const url = new URL(rawUrl);
-          const database = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
-          const sslCa = (process.env.DB_SSL_CA ?? "").replace(/\\n/g, "\n");
+          const database = decodeURIComponent(url.pathname.slice(1));
+          const escapedNewline = String.fromCharCode(92) + "n";
+          const sslCa = (process.env.DB_SSL_CA ?? "").split(escapedNewline).join(String.fromCharCode(10));
           const ssl = process.env.NODE_ENV === "production" || sslCa
             ? {
                 ...(sslCa ? { ca: sslCa } : {}),
