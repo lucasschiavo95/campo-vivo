@@ -1,25 +1,132 @@
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown,
+  ChevronRight, CircleAlert, CloudRain, CloudSun, Download, Droplets, FileBarChart,
+  Filter, Gauge, Leaf, LayoutDashboard, Map, Menu, MoreHorizontal, Package,
+  Plus, Search, Settings, Sprout, ThermometerSun, Tractor, TrendingUp, Users,
+  Wallet, Wheat, Wind, Wrench, X, Clock3, MapPin, Fuel, ClipboardList,
+} from "lucide-react";
+import {
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis,
+} from "recharts";
+import {
+  fieldRows, harvestRows, inventoryRows, machineRows, monthlyFinance, operationRows,
+  recentActivity, seasons, teamRows, type FarmSection,
+} from "@/data/farm";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
-export default function Home() {
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+type NavItem = { id: FarmSection; label: string; icon: typeof LayoutDashboard };
+const navigation: { label: string; items: NavItem[] }[] = [
+  { label: "FAZENDA", items: [{ id: "overview", label: "Visão geral", icon: LayoutDashboard }, { id: "harvest", label: "Safras", icon: Wheat }, { id: "fields", label: "Talhões", icon: Map }, { id: "operations", label: "Operações", icon: ClipboardList }] },
+  { label: "RECURSOS", items: [{ id: "inventory", label: "Estoque e insumos", icon: Package }, { id: "machinery", label: "Máquinas", icon: Tractor }, { id: "team", label: "Equipe", icon: Users }] },
+  { label: "GESTÃO", items: [{ id: "weather", label: "Clima", icon: CloudSun }, { id: "finance", label: "Financeiro", icon: Wallet }, { id: "reports", label: "Relatórios", icon: FileBarChart }] },
+];
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
-      </main>
+const sectionTitles: Record<FarmSection, { title: string; subtitle: string }> = {
+  overview: { title: "Visão geral", subtitle: "O que acontece na fazenda hoje." },
+  harvest: { title: "Safras", subtitle: "Acompanhe culturas, ciclos e estimativas de produção." },
+  fields: { title: "Talhões", subtitle: "Áreas produtivas e situação de cada frente de trabalho." },
+  operations: { title: "Operações", subtitle: "Agenda e execução das atividades de campo." },
+  inventory: { title: "Estoque e insumos", subtitle: "Disponibilidade, consumo e alertas de reposição." },
+  machinery: { title: "Máquinas", subtitle: "Utilização da frota e calendário de manutenção." },
+  team: { title: "Equipe", subtitle: "Pessoas, funções e distribuição de atividades." },
+  weather: { title: "Clima", subtitle: "Condições meteorológicas para apoiar o planejamento." },
+  finance: { title: "Financeiro", subtitle: "Receitas, despesas e custos acompanhados por safra." },
+  reports: { title: "Relatórios", subtitle: "Indicadores resumidos para apoiar suas decisões." },
+};
+
+function Logo() {
+  return <div className="brand"><div className="brand-mark"><Sprout size={22} strokeWidth={2.1} /></div><div><strong>campo vivo</strong><span>GESTÃO RURAL</span></div></div>;
+}
+
+function StatusPill({ children, tone = "green" }: { children: ReactNode; tone?: string }) {
+  return <span className={`status-pill tone-${tone}`}><i />{children}</span>;
+}
+
+function Progress({ value, color = "green" }: { value: number; color?: string }) {
+  return <div className={`progress-track ${color}`}><span style={{ width: `${value}%` }} /></div>;
+}
+
+function PageHeading({ section, onAdd }: { section: FarmSection; onAdd: () => void }) {
+  const copy = sectionTitles[section];
+  return <div className="page-heading"><div><div className="eyebrow">FAZENDA SANTA CLARA <span>·</span> MATO GROSSO</div><h1>{copy.title}</h1><p>{copy.subtitle}</p></div><div className="heading-actions"><button className="button button-secondary hide-small" onClick={() => window.print()}><Download size={16} /> Exportar</button><button className="button button-primary" onClick={onAdd}><Plus size={17} /> Registrar atividade</button></div></div>;
+}
+
+function MetricCard({ label, value, unit, change, trend, icon, color, note }: { label: string; value: string; unit?: string; change: string; trend: "up" | "down"; icon: ReactNode; color: string; note: string }) {
+  return <article className="metric-card"><div className="metric-top"><span>{label}</span><div className={`metric-icon ${color}`}>{icon}</div></div><div className="metric-value">{value}<small>{unit}</small></div><div className="metric-bottom"><span className={`metric-change ${trend}`} >{trend === "up" ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{change}</span><span>{note}</span></div></article>;
+}
+
+function FinanceChart({ compact = false }: { compact?: boolean }) {
+  return <div className={`chart-wrap ${compact ? "chart-compact" : ""}`}><div className="chart-legend"><span><i className="legend-revenue" /> Receitas</span><span><i className="legend-expense" /> Despesas</span></div><ResponsiveContainer width="100%" height="100%"><AreaChart data={monthlyFinance} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2e7d59" stopOpacity={0.18} /><stop offset="95%" stopColor="#2e7d59" stopOpacity={0} /></linearGradient><linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#d7a34b" stopOpacity={0.13} /><stop offset="95%" stopColor="#d7a34b" stopOpacity={0} /></linearGradient></defs><CartesianGrid stroke="#e9eee8" strokeDasharray="3 4" vertical={false} /><XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#8b958e", fontSize: 11 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "#8b958e", fontSize: 10 }} tickFormatter={(value) => `R$${value}k`} /><ChartTooltip formatter={(value) => [`R$ ${value} mil`, ""]} contentStyle={{ border: "1px solid #e5eae4", borderRadius: 10, fontSize: 12 }} /><Area type="monotone" dataKey="receitas" name="Receitas" stroke="#32845d" strokeWidth={2.5} fill="url(#revenueFill)" activeDot={{ r: 4 }} /><Area type="monotone" dataKey="despesas" name="Despesas" stroke="#d7a34b" strokeWidth={2.5} fill="url(#expenseFill)" activeDot={{ r: 4 }} /></AreaChart></ResponsiveContainer></div>;
+}
+
+function Overview({ onOpen }: { onOpen: (section: FarmSection) => void }) {
+  return <>
+    <div className="season-banner"><div className="season-mark"><Wheat size={21} /></div><div className="season-copy"><span>SAFRA EM DESTAQUE</span><strong>Soja 2026/27 <small>· 732 ha</small></strong></div><div className="season-progress"><div><span>Plantio concluído</span><strong>82%</strong></div><Progress value={82} /></div><button className="text-link" onClick={() => onOpen("harvest")}>Ver safra <ChevronRight size={15} /></button></div>
+    <div className="metrics-grid">
+      <MetricCard label="Área produtiva" value="1.248" unit="ha" change="6,2%" trend="up" icon={<Map size={18} />} color="sage" note="vs. safra anterior" />
+      <MetricCard label="Produção estimada" value="63,4" unit="sc/ha" change="3,8%" trend="up" icon={<Sprout size={18} />} color="gold" note="média prevista" />
+      <MetricCard label="Custo por hectare" value="R$ 2.160" change="2,1%" trend="down" icon={<Wallet size={18} />} color="blue" note="vs. orçamento" />
+      <MetricCard label="Atividades hoje" value="12" change="8 concluídas" trend="up" icon={<Activity size={18} />} color="lilac" note="4 em andamento" />
     </div>
-  );
+    <div className="main-grid">
+      <section className="panel crop-panel"><div className="panel-heading"><div><div className="panel-kicker">ACOMPANHAMENTO</div><h2>Progresso por cultura</h2></div><button className="icon-button" aria-label="Mais opções"><MoreHorizontal size={19} /></button></div><div className="crop-list">{harvestRows.map((crop, i) => <div className="crop-row" key={crop.crop}><div className={`crop-icon crop-${i}`}><Leaf size={17} /></div><div className="crop-info"><div className="crop-name-line"><strong>{crop.crop}</strong><span>{crop.area}</span></div><div className="crop-stage">{crop.phase}</div><Progress value={crop.progress} color={i === 1 ? "gold" : "green"} /><div className="crop-foot"><span>{crop.variety}</span><b>{crop.progress}%</b></div></div></div>)}</div><button className="panel-link" onClick={() => onOpen("harvest")}>Ver todas as safras <ChevronRight size={15} /></button></section>
+      <section className="panel weather-panel"><div className="panel-heading"><div><div className="panel-kicker">CONDIÇÕES LOCAIS · DEMONSTRAÇÃO</div><h2>Clima na fazenda</h2></div><button className="text-link" onClick={() => onOpen("weather")}>Detalhes <ChevronRight size={15} /></button></div><div className="weather-main"><div className="weather-illustration"><CloudSun size={51} strokeWidth={1.4} /></div><div><strong>28°</strong><span>Parcialmente nublado</span></div><div className="weather-location"><MapPin size={13} /> Sorriso, MT</div></div><div className="weather-stats"><div><Droplets size={15} /><span>Umidade</span><b>68%</b></div><div><Wind size={15} /><span>Vento</span><b>12 km/h</b></div><div><CloudRain size={15} /><span>Chuva</span><b>4 mm</b></div></div><div className="weather-note"><CircleAlert size={14} /> Previsão ilustrativa · conecte uma fonte meteorológica para dados reais.</div></section>
+    </div>
+    <div className="main-grid lower-grid"><section className="panel operations-panel"><div className="panel-heading"><div><div className="panel-kicker">AGENDA DO DIA · HORÁRIOS DEMONSTRATIVOS</div><h2>Agenda de campo</h2></div><button className="text-link" onClick={() => onOpen("operations")}>Ver agenda <ChevronRight size={15} /></button></div><div className="operation-list">{operationRows.slice(0, 3).map((operation) => <div className="operation-row" key={operation.task}><time>{operation.time}</time><div className={`timeline-dot ${operation.tone}`} /><div className="operation-description"><strong>{operation.task}</strong><span>{operation.field}</span></div><span className="operation-assignee">{operation.person}</span><StatusPill tone={operation.status === "Em andamento" ? "green" : "blue"}>{operation.status}</StatusPill></div>)}</div></section><section className="panel finance-panel"><div className="panel-heading"><div><div className="panel-kicker">ÚLTIMOS 6 MESES · R$ MIL</div><h2>Fluxo financeiro</h2></div><button className="icon-button" aria-label="Mais opções"><MoreHorizontal size={19} /></button></div><div className="finance-summary"><strong>R$ 3,44 mi</strong><span><TrendingUp size={14} /> saldo acumulado</span></div><div className="overview-chart"><FinanceChart compact /></div><button className="panel-link" onClick={() => onOpen("finance")}>Abrir financeiro <ChevronRight size={15} /></button></section></div>
+    <section className="panel activity-panel"><div className="panel-heading"><div><div className="panel-kicker">REGISTROS RECENTES</div><h2>Atividade na fazenda</h2></div><button className="text-link" onClick={() => onOpen("reports")}>Ver histórico <ChevronRight size={15} /></button></div><div className="recent-list">{recentActivity.map((item, i) => <div className="recent-item" key={item.title}><div className={`recent-icon recent-${i}`}>{i === 0 ? <Check size={16} /> : i === 1 ? <Package size={16} /> : <Wrench size={16} />}</div><div><strong>{item.title}</strong><span>{item.detail}</span></div><time>{item.time}</time></div>)}</div></section>
+  </>;
+}
+
+function TablePanel({ section, query }: { section: FarmSection; query: string }) {
+  const q = query.trim().toLocaleLowerCase("pt-BR");
+  if (section === "fields") {
+    const rows = fieldRows.filter((r) => !q || `${r.name} ${r.crop} ${r.stage}`.toLocaleLowerCase("pt-BR").includes(q));
+    return <section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">MAPA OPERACIONAL</div><h2>Talhões cadastrados <span className="count-badge">{rows.length}</span></h2></div><button className="button button-secondary"><Filter size={15} /> Filtrar</button></div><div className="data-table-wrap"><table><thead><tr><th>Talhão</th><th>Cultura</th><th>Fase atual</th><th>Área</th><th>Progresso</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.name}><td><strong>{row.name}</strong></td><td>{row.crop}</td><td>{row.stage}</td><td>{row.area}</td><td><div className="table-progress"><Progress value={row.progress} color={row.status === "Atenção" ? "gold" : "green"} /><span>{row.progress}%</span></div></td><td><StatusPill tone={row.status === "Atenção" ? "amber" : row.status === "Concluído" ? "blue" : "green"}>{row.status}</StatusPill></td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty-state">Nenhum talhão encontrado para “{query}”.</div>}</div><div className="table-foot">Dados demonstrativos · atualizados nesta sessão</div></section>;
+  }
+  if (section === "harvest") return <><section className="metrics-grid harvest-metrics"><MetricCard label="Área total de cultivo" value="1.248" unit="ha" change="3 culturas" trend="up" icon={<Map size={18} />} color="sage" note="safra 2026/27" /><MetricCard label="Área plantada" value="1.024" unit="ha" change="82%" trend="up" icon={<Sprout size={18} />} color="gold" note="do total planejado" /><MetricCard label="Produção estimada" value="79.200" unit="sc" change="4,1%" trend="up" icon={<Wheat size={18} />} color="blue" note="projeção atual" /><MetricCard label="Investimento" value="R$ 2,7 mi" change="68%" trend="down" icon={<Wallet size={18} />} color="lilac" note="do orçamento usado" /></section><section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">CICLO ATUAL</div><h2>Safra 2026/27 <span className="count-badge">3 culturas</span></h2></div><select className="select-control" aria-label="Selecionar safra">{seasons.map((s) => <option key={s}>{s}</option>)}</select></div><div className="data-table-wrap"><table><thead><tr><th>Cultura</th><th>Variedade</th><th>Área</th><th>Etapa atual</th><th>Plantio</th><th>Estimativa</th></tr></thead><tbody>{harvestRows.filter((r) => !q || `${r.crop} ${r.variety}`.toLocaleLowerCase("pt-BR").includes(q)).map((row) => <tr key={row.crop}><td><strong>{row.crop}</strong></td><td>{row.variety}</td><td>{row.area}</td><td><div className="stage-cell">{row.phase}<Progress value={row.progress} /></div></td><td>{row.planted}</td><td><strong>{row.forecast}</strong></td></tr>)}</tbody></table></div><div className="table-foot">Estimativas e variedades são ilustrativas para demonstração.</div></section></>;
+  if (section === "operations") {
+    const rows = operationRows.filter((r) => !q || `${r.task} ${r.field} ${r.person}`.toLocaleLowerCase("pt-BR").includes(q));
+    return <section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">PLANEJAMENTO DIÁRIO</div><h2>Operações de campo <span className="count-badge">{rows.length} atividades</span></h2></div><button className="button button-secondary"><CalendarDays size={15} /> Agenda do dia <ChevronDown size={14} /></button></div><div className="data-table-wrap"><table><thead><tr><th>Horário</th><th>Atividade</th><th>Área / local</th><th>Responsável</th><th>Status</th></tr></thead><tbody>{rows.map((r) => <tr key={r.task}><td>{r.time}</td><td><strong>{r.task}</strong></td><td>{r.field}</td><td>{r.person}</td><td><StatusPill tone={r.tone}>{r.status}</StatusPill></td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty-state">Nenhuma operação corresponde à pesquisa.</div>}</div><div className="table-foot">Agenda demonstrativa · planeje e distribua as atividades da equipe.</div></section>;
+  }
+  if (section === "inventory") {
+    const rows = inventoryRows.filter((r) => !q || `${r.name} ${r.category}`.toLocaleLowerCase("pt-BR").includes(q));
+    return <><div className="metrics-grid mini-metrics"><MetricCard label="Itens cadastrados" value="48" change="5 categorias" trend="up" icon={<Package size={18} />} color="sage" note="no estoque" /><MetricCard label="Valor em estoque" value="R$ 486 mil" change="+2,4%" trend="up" icon={<Wallet size={18} />} color="gold" note="valor demonstrativo" /><MetricCard label="Abaixo do mínimo" value="2" change="reposição" trend="down" icon={<CircleAlert size={18} />} color="lilac" note="itens precisam de atenção" /></div><section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">CONTROLE DE INSUMOS</div><h2>Posição de estoque</h2></div><button className="button button-secondary"><Filter size={15} /> Categoria</button></div><div className="data-table-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade</th><th>Estoque mínimo</th><th>Situação</th></tr></thead><tbody>{rows.map((r) => <tr key={r.name}><td><strong>{r.name}</strong></td><td>{r.category}</td><td>{r.quantity}</td><td>{r.minimum}</td><td><StatusPill tone={r.tone}>{r.status}</StatusPill></td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty-state">Nenhum insumo corresponde à pesquisa.</div>}</div><div className="table-foot">Quantidades demonstrativas · controle de estoque não conectado.</div></section></>;
+  }
+  if (section === "machinery") return <section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">FROTA DA PROPRIEDADE</div><h2>Máquinas e equipamentos <span className="count-badge">{machineRows.length} itens</span></h2></div><button className="button button-secondary"><Filter size={15} /> Filtrar</button></div><div className="data-table-wrap"><table><thead><tr><th>Equipamento</th><th>Identificação</th><th>Atividade / local</th><th>Horímetro</th><th>Situação</th></tr></thead><tbody>{machineRows.filter((r) => !q || `${r.name} ${r.tag} ${r.activity}`.toLocaleLowerCase("pt-BR").includes(q)).map((r) => <tr key={r.tag}><td><strong>{r.name}</strong></td><td>{r.tag}</td><td>{r.activity}</td><td>{r.hours}</td><td><StatusPill tone={r.tone}>{r.status}</StatusPill></td></tr>)}</tbody></table></div><div className="table-foot">Horímetros e estados são dados demonstrativos.</div></section>;
+  if (section === "team") return <section className="panel data-panel"><div className="table-toolbar"><div><div className="panel-kicker">PESSOAS E ATIVIDADES</div><h2>Equipe da fazenda <span className="count-badge">{teamRows.length} pessoas</span></h2></div><button className="button button-secondary"><Filter size={15} /> Função</button></div><div className="data-table-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Frente atual</th><th>Turno</th><th>Status</th></tr></thead><tbody>{teamRows.filter((r) => !q || `${r.name} ${r.role} ${r.assignment}`.toLocaleLowerCase("pt-BR").includes(q)).map((r) => <tr key={r.name}><td><div className="person-cell"><span className="person-avatar">{r.initials}</span><strong>{r.name}</strong></div></td><td>{r.role}</td><td>{r.assignment}</td><td>{r.shift}</td><td><StatusPill tone="green">{r.status}</StatusPill></td></tr>)}</tbody></table></div><div className="table-foot">Equipe demonstrativa · não representa uma escala real de trabalho.</div></section>;
+  if (section === "finance") return <><div className="metrics-grid mini-metrics"><MetricCard label="Receita acumulada" value="R$ 3,44 mi" change="12,8%" trend="up" icon={<TrendingUp size={18} />} color="sage" note="período demonstrativo" /><MetricCard label="Despesas acumuladas" value="R$ 2,45 mi" change="5,2%" trend="down" icon={<Wallet size={18} />} color="gold" note="custos operacionais" /><MetricCard label="Margem estimada" value="28,8%" change="+2,4 p.p." trend="up" icon={<Gauge size={18} />} color="blue" note="antes de impostos" /></div><section className="panel data-panel finance-detail"><div className="table-toolbar"><div><div className="panel-kicker">RECEITAS X DESPESAS · R$ MIL</div><h2>Fluxo financeiro</h2></div><select className="select-control"><option>Últimos 6 meses</option><option>Últimos 12 meses</option></select></div><div className="large-chart"><FinanceChart /></div><div className="table-foot">Valores demonstrativos, não conectados à contabilidade da propriedade.</div></section></>;
+  if (section === "weather") return <><div className="weather-detail-banner"><div className="weather-large-icon"><CloudSun size={52} /></div><div><div className="panel-kicker">LOCALIZAÇÃO DE REFERÊNCIA · DEMONSTRAÇÃO</div><h2>Sorriso, Mato Grosso</h2><p>Condição atual ilustrativa para demonstração</p></div><div className="big-temperature">28°<small>Parcialmente nublado</small></div></div><div className="weather-detail-grid"><div className="panel weather-stat-card"><ThermometerSun /><span>Temperatura</span><strong>28° <small>máx. 31° / mín. 22°</small></strong></div><div className="panel weather-stat-card"><Droplets /><span>Umidade relativa</span><strong>68%</strong></div><div className="panel weather-stat-card"><Wind /><span>Vento</span><strong>12 km/h <small>leste</small></strong></div><div className="panel weather-stat-card"><CloudRain /><span>Precipitação</span><strong>4 mm <small>probabilidade 45%</small></strong></div></div><div className="panel weather-disclaimer"><CircleAlert size={17} /><div><strong>Informação ilustrativa</strong><p>Os dados nesta tela são exemplos de interface. Conecte uma fonte meteorológica para consultar previsões locais e apoiar decisões de aplicação, plantio e colheita.</p></div></div></>;
+  return <><div className="report-cards"><button className="panel report-card" onClick={() => window.print()}><div className="report-icon"><Wheat /></div><div><strong>Resumo da safra</strong><span>Área, culturas e estimativas do ciclo · imprimir</span></div><ChevronRight /></button><button className="panel report-card" onClick={() => window.print()}><div className="report-icon"><Wallet /></div><div><strong>Custos por cultura</strong><span>Comparativo ilustrativo de despesas · imprimir</span></div><ChevronRight /></button><button className="panel report-card" onClick={() => window.print()}><div className="report-icon"><Tractor /></div><div><strong>Uso de máquinas</strong><span>Atividades e manutenção da frota · imprimir</span></div><ChevronRight /></button></div><section className="panel report-note"><FileBarChart size={21} /><div><strong>Relatórios disponíveis para visualização</strong><p>Este protótipo demonstra a organização dos relatórios. Exportação detalhada e dados consolidados exigem integração com os registros da fazenda.</p></div></section></>;
+}
+
+function Modal({ onClose, onSave }: { onClose: () => void; onSave: (title: string, field: string) => void }) {
+  const [title, setTitle] = useState("");
+  const [field, setField] = useState("Talhão Norte");
+  const submit = (event: FormEvent) => { event.preventDefault(); if (title.trim()) onSave(title.trim(), field); };
+  return <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><form className="modal-card" onSubmit={submit}><div className="modal-head"><div><div className="panel-kicker">NOVO REGISTRO</div><h2>Registrar atividade</h2></div><button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={19} /></button></div><label className="form-label">Atividade<input required autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: inspeção de pragas" /></label><label className="form-label">Talhão<select value={field} onChange={(e) => setField(e.target.value)}>{fieldRows.map((row) => <option key={row.name}>{row.name}</option>)}</select></label><label className="form-label">Responsável<input placeholder="Nome do responsável" /></label><div className="modal-hint"><CircleAlert size={14} /> Registro demonstrativo, disponível apenas nesta sessão.</div><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancelar</button><button className="button button-primary" type="submit"><Plus size={16} /> Adicionar atividade</button></div></form></div>;
+}
+
+export default function Home() {
+  const [active, setActive] = useState<FarmSection>("overview");
+  const [season, setSeason] = useState(seasons[0]);
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const [extraActivity, setExtraActivity] = useState<{ title: string; field: string } | null>(null);
+  const dateLabel = useMemo(() => new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date()), []);
+  const title = sectionTitles[active];
+  const changeSection = (section: FarmSection) => { setActive(section); setMobileNavOpen(false); setSearch(""); };
+  const saveActivity = (activity: string, field: string) => { setExtraActivity({ title: activity, field }); setModalOpen(false); setToastMessage("Atividade adicionada à lista desta sessão."); window.setTimeout(() => setToastMessage(""), 3600); };
+
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileNavOpen ? "sidebar-open" : ""}`}><Logo /><div className="farm-switch"><div className="farm-avatar">SC</div><div className="farm-switch-copy"><span>PROPRIEDADE</span><strong>Fazenda Santa Clara</strong><small>Sorriso, MT</small></div><ChevronDown size={15} /></div><nav className="side-nav">{navigation.map((group) => <div className="nav-group" key={group.label}><div className="nav-group-label">{group.label}</div>{group.items.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-item ${active === id ? "active" : ""}`} onClick={() => changeSection(id)}><Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === "inventory" && <i className="nav-alert">2</i>}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-help"><div className="help-icon"><Leaf size={17} /></div><div><strong>Sua fazenda, em foco.</strong><span>Gestão simples, campo produtivo.</span></div></div><button className="nav-item settings-link" onClick={() => setToastMessage("Configurações estarão disponíveis na versão conectada.")}><Settings size={18} /><span>Configurações</span></button><div className="user-profile"><div className="user-avatar">MF</div><div><strong>Marcos Ferreira</strong><span>Administrador</span></div><MoreHorizontal size={18} /></div></div></aside>
+    {mobileNavOpen && <button className="mobile-scrim" aria-label="Fechar navegação" onClick={() => setMobileNavOpen(false)} />}
+    <main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu-button" aria-label="Abrir navegação" onClick={() => setMobileNavOpen(true)}><Menu size={20} /></button><div className="breadcrumb"><span>Fazenda Santa Clara</span><ChevronRight size={14} /><strong>{title.title}</strong></div></div><div className="topbar-right"><span className="today-date"><CalendarDays size={15} />{dateLabel}</span><div className="search-wrap"><button className="search-toggle" aria-label="Pesquisar" onClick={() => setSearchOpen((v) => !v)}><Search size={18} /></button>{searchOpen && <div className="search-box"><Search size={16} /><input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar nesta tela..." onKeyDown={(e) => e.key === "Escape" && setSearchOpen(false)} /><button aria-label="Fechar busca" onClick={() => { setSearchOpen(false); setSearch(""); }}><X size={15} /></button></div>}</div><div className="notification-wrap"><button className={`icon-button notification-button ${notificationsOpen ? "selected" : ""}`} aria-label="Notificações" onClick={() => setNotificationsOpen((v) => !v)}><Bell size={18} /><i /></button>{notificationsOpen && <div className="notification-popover"><div className="popover-heading"><strong>Notificações</strong><button onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={15} /></button></div><div className="notification-item"><span className="notice-dot warning" /><div><strong>Estoque abaixo do mínimo</strong><p>Herbicida Glifosato · 84 L restantes</p><small>Há 25 min</small></div></div><div className="notification-item"><span className="notice-dot green" /><div><strong>Plantio finalizado</strong><p>Chapadão 1 · soja · 242 ha</p><small>Hoje, 11:42</small></div></div><div className="notification-demo">Alertas demonstrativos</div></div>}</div><select className="season-select" value={season} onChange={(e) => setSeason(e.target.value)} aria-label="Selecionar safra">{seasons.map((s) => <option key={s}>{s}</option>)}</select><div className="top-user">MF</div></div></header>
+      <div className="content-area"><PageHeading section={active} onAdd={() => setModalOpen(true)} />{active === "overview" ? <Overview onOpen={changeSection} /> : <TablePanel section={active} query={search} />}{extraActivity && active === "operations" && <section className="panel extra-activity"><div className="recent-icon recent-0"><Check size={16} /></div><div><strong>{extraActivity.title}</strong><span>{extraActivity.field} · adicionada agora</span></div><StatusPill tone="blue">Nesta sessão</StatusPill></section>}<footer className="page-footer"><span><i /> Sistema pronto</span><span>Campo Vivo <b>·</b> Dados demonstrativos</span></footer></div>
+    </main>
+    {modalOpen && <Modal onClose={() => setModalOpen(false)} onSave={saveActivity} />}{toastMessage && <div className="toast-message"><Check size={16} />{toastMessage}<button onClick={() => setToastMessage("")} aria-label="Fechar"><X size={14} /></button></div>}
+  </div>;
 }
