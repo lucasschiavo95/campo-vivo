@@ -1,0 +1,66 @@
+name: Campo Vivo - Render release
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validar aplicação
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Ativar pnpm do projeto
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.18.0 --activate
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Verificar TypeScript
+        run: pnpm check
+      - name: Executar testes
+        run: pnpm test
+      - name: Build de produção
+        run: pnpm build
+
+  # No Render, use Auto-Deploy: After CI Checks Pass para só implantar após as migrações.
+  release:
+    name: Aplicar migrações de produção
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: campo-vivo-production-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Ativar pnpm do projeto
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.18.0 --activate
+      - name: Instalar dependências, incluindo drizzle-kit
+        run: pnpm install --frozen-lockfile
+      - name: Aplicar migrações com a credencial de release
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+          DB_SSL_CA: ${{ secrets.PROD_DB_SSL_CA }}
+        run: |
+          test -n "$DATABASE_URL"
+          pnpm db:migrate

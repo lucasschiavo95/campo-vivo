@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import fs from "node:fs";
 
+const mysqlPool = vi.hoisted(() => ({
+  createPool: vi.fn(() => ({ query: vi.fn(), execute: vi.fn() })),
+}));
 const query = vi.hoisted(() => ({
   values: vi.fn(),
   conflict: vi.fn(),
@@ -9,7 +12,7 @@ const query = vi.hoisted(() => ({
   set: vi.fn(),
   where: vi.fn(),
 }));
-vi.mock("mysql2/promise", () => ({ default: { createPool: () => ({ query: vi.fn(), execute: vi.fn() }) } }));
+vi.mock("mysql2/promise", () => ({ default: { createPool: mysqlPool.createPool } }));
 vi.mock("drizzle-orm/mysql2", () => ({ drizzle: () => ({
   insert: () => ({
     values: (value: any) => {
@@ -28,11 +31,43 @@ beforeEach(async () => {
   vi.resetModules(); vi.clearAllMocks();
   // Mock driver never opens a socket; this is not a database migration test.
   vi.stubEnv("DATABASE_URL", "mysql://mock.invalid/isolated_unit_test");
+  vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("OWNER_OPEN_ID", "site-owner");
   query.where.mockResolvedValue([{ affectedRows: 1 }, undefined]);
   db = await import("./db");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("MySQL TLS configuration", () => {
+  it("requires verified TLS in production and passes the decoded provider CA", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DB_SSL_CA", "-----BEGIN CERTIFICATE-----\\nMIIB\\n-----END CERTIFICATE-----");
+
+    await db.getDb();
+
+    expect(mysqlPool.createPool).toHaveBeenCalledWith(expect.objectContaining({
+      uri: "mysql://mock.invalid/isolated_unit_test",
+      ssl: {
+        ca: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+        rejectUnauthorized: true,
+        verifyIdentity: true,
+      },
+      connectionLimit: 10,
+      maxIdle: 5,
+      idleTimeout: 240_000,
+    }));
+  });
+
+  it("enables verified TLS in production when the CA is in the system trust store", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    await db.getDb();
+
+    expect(mysqlPool.createPool).toHaveBeenCalledWith(expect.objectContaining({
+      ssl: { rejectUnauthorized: true, verifyIdentity: true },
+    }));
+  });
+});
 
 describe("nullable team role persistence", () => {
   it.each([undefined, null, "member", "admin", "owner"])("upsert role %s obeys undefined-preserve/null-clear", async teamRole => {

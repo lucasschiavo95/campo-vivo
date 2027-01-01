@@ -22,8 +22,17 @@ function isReadStatement(query: unknown): boolean {
 }
 
 function createDb(uri: string) {
+  const sslCa = ENV.databaseSslCa.replace(/\\n/g, "\n");
+  const ssl = ENV.isProduction || sslCa
+    ? {
+        ...(sslCa ? { ca: sslCa } : {}),
+        rejectUnauthorized: true,
+        verifyIdentity: true,
+      }
+    : undefined;
   const pool = mysql.createPool({
     uri,
+    ...(ssl ? { ssl } : {}),
     connectionLimit: 10,
     // mysql2 closes idle connections only when maxIdle is below connectionLimit.
     maxIdle: 5,
