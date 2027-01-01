@@ -1,4 +1,5 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { index, int, json, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import type { FarmRecordType } from "@shared/farm";
 
 /**
  * Core user table backing auth flow.
@@ -27,4 +28,16 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/** Farm records belong to the authenticated Manus account and never cross account boundaries. */
+export const farmRecords = mysqlTable("farm_records", {
+  id: int("id").autoincrement().primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull(),
+  recordType: varchar("recordType", { length: 32 }).$type<FarmRecordType>().notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  details: json("details").$type<Record<string, string>>().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("farm_records_owner_type_idx").on(table.ownerOpenId, table.recordType)]);
+
+export type FarmRecord = typeof farmRecords.$inferSelect;
+export type InsertFarmRecord = typeof farmRecords.$inferInsert;
